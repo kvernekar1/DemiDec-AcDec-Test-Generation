@@ -3,8 +3,11 @@ const tokenInput = document.getElementById('token');
 const domainInput = document.getElementById('domain');
 const courseIdInput = document.getElementById('course-id');
 const pdfInput = document.getElementById('pdf');
+const answerPdfInput = document.getElementById('answer-pdf');
 const dropzone = document.getElementById('dropzone');
+const answerDropzone = document.getElementById('answer-dropzone');
 const filePill = document.getElementById('file-pill');
+const answerFilePill = document.getElementById('answer-file-pill');
 const submitButton = document.getElementById('submit-btn');
 const resetButton = document.getElementById('reset-btn');
 const statusPanel = document.querySelector('.status-panel');
@@ -31,6 +34,10 @@ function setFileLabel(file) {
   filePill.textContent = file ? file.name : 'No file selected';
 }
 
+function setAnswerFileLabel(file) {
+  answerFilePill.textContent = file ? file.name : 'No answer key selected';
+}
+
 function loadSavedValues() {
   tokenInput.value = localStorage.getItem(storageKeys.token) || '';
   domainInput.value = localStorage.getItem(storageKeys.domain) || '';
@@ -46,8 +53,10 @@ function saveValues() {
 function resetForm() {
   form.reset();
   pdfInput.value = '';
+  answerPdfInput.value = '';
   setFileLabel(null);
-  setStatus('', 'Ready', 'Pick a PDF and enter your Canvas settings to begin.');
+  setAnswerFileLabel(null);
+  setStatus('', 'Ready', 'Pick both PDFs and enter your Canvas settings to begin.');
   progress.hidden = true;
   statusPanel.classList.remove('is-error', 'is-success');
   localStorage.removeItem(storageKeys.token);
@@ -59,16 +68,25 @@ function openFilePicker() {
   pdfInput.click();
 }
 
+function openAnswerFilePicker() {
+  answerPdfInput.click();
+}
+
 loadSavedValues();
 setFileLabel(pdfInput.files[0]);
+setAnswerFileLabel(answerPdfInput.files[0]);
 
-[ tokenInput, domainInput, courseIdInput ].forEach((input) => {
+[tokenInput, domainInput, courseIdInput].forEach((input) => {
   input.addEventListener('change', saveValues);
   input.addEventListener('blur', saveValues);
 });
 
 pdfInput.addEventListener('change', () => {
   setFileLabel(pdfInput.files[0]);
+});
+
+answerPdfInput.addEventListener('change', () => {
+  setAnswerFileLabel(answerPdfInput.files[0]);
 });
 
 dropzone.addEventListener('click', openFilePicker);
@@ -79,11 +97,24 @@ dropzone.addEventListener('keydown', (event) => {
   }
 });
 
+answerDropzone.addEventListener('click', openAnswerFilePicker);
+answerDropzone.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    openAnswerFilePicker();
+  }
+});
+
 ['dragenter', 'dragover'].forEach((eventName) => {
   dropzone.addEventListener(eventName, (event) => {
     event.preventDefault();
     event.stopPropagation();
     dropzone.classList.add('is-dragover');
+  });
+  answerDropzone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    answerDropzone.classList.add('is-dragover');
   });
 });
 
@@ -92,6 +123,11 @@ dropzone.addEventListener('keydown', (event) => {
     event.preventDefault();
     event.stopPropagation();
     dropzone.classList.remove('is-dragover');
+  });
+  answerDropzone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    answerDropzone.classList.remove('is-dragover');
   });
 });
 
@@ -104,6 +140,15 @@ dropzone.addEventListener('drop', (event) => {
   setFileLabel(file);
 });
 
+answerDropzone.addEventListener('drop', (event) => {
+  const file = event.dataTransfer.files[0];
+  if (!file) {
+    return;
+  }
+  answerPdfInput.files = event.dataTransfer.files;
+  setAnswerFileLabel(file);
+});
+
 resetButton.addEventListener('click', resetForm);
 
 form.addEventListener('submit', async (event) => {
@@ -114,16 +159,22 @@ form.addEventListener('submit', async (event) => {
     return;
   }
 
+  if (!answerPdfInput.files[0]) {
+    setStatus('is-error', 'Missing answer key', 'Choose the answer key PDF before generating quizzes.');
+    return;
+  }
+
   const formData = new FormData();
   formData.append('token', tokenInput.value.trim());
   formData.append('domain', domainInput.value.trim());
-  formData.append('id', courseIdInput.value.trim());
+  formData.append('course_id', courseIdInput.value.trim());
   formData.append('file', pdfInput.files[0]);
+  formData.append('ans', answerPdfInput.files[0]);
 
   submitButton.disabled = true;
   resetButton.disabled = true;
   progress.hidden = false;
-  setStatus('', 'Working', 'Uploading the PDF and generating quizzes in Canvas...');
+  setStatus('', 'Working', 'Uploading both PDFs and generating quizzes in Canvas...');
 
   try {
     const response = await fetch('/convert', {
@@ -143,12 +194,12 @@ form.addEventListener('submit', async (event) => {
     }
 
     if (!response.ok) {
-      throw new Error((payload && payload.detail) || responseText || 'The import request failed.');
+      throw new Error((payload && payload.error) || (payload && payload.detail) || responseText || 'The import request failed.');
     }
 
     const successMessage =
-      payload && typeof payload.created_quizzes === 'number' && typeof payload.created_questions === 'number'
-        ? `Created ${payload.created_quizzes} quiz(es) and ${payload.created_questions} question(s) in Canvas.`
+      payload && typeof payload.quizzes_created === 'number' && typeof payload.quizzes_parsed === 'number'
+        ? `Parsed ${payload.quizzes_parsed} quiz set(s) and created ${payload.quizzes_created} quiz(es) in Canvas.`
         : 'The request was sent to the Python backend successfully.';
 
     setStatus('is-success', 'Done', successMessage);

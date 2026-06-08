@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DemiDec Canvas Quiz Generator</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="ambient ambient-one"></div>
@@ -15,7 +15,7 @@
       <div class="eyebrow">DemiDec • Canvas Automation</div>
       <h1>Canvas quiz generation, cleaned up and put in the browser.</h1>
       <p class="lede">
-        Upload a DemiDec PDF, enter your Canvas details, and generate multiple-choice quizzes without touching the Python UI.
+        Upload a DemiDec quiz PDF and its answer key, enter your Canvas details, and generate multiple-choice quizzes without touching the Python UI.
       </p>
 
       <div class="stats">
@@ -24,12 +24,12 @@
           <span>Canvas fields</span>
         </div>
         <div>
-          <strong>1</strong>
-          <span>PDF upload</span>
+          <strong>2</strong>
+          <span>PDF uploads</span>
         </div>
         <div>
-          <strong>0</strong>
-          <span>Desktop app dependency</span>
+          <strong>1</strong>
+          <span>Answer key required</span>
         </div>
       </div>
     </section>
@@ -53,16 +53,27 @@
           </label>
         </div>
 
-        <div class="upload-wrap">
-          <input id="pdf" name="file" type="file" accept="application/pdf" hidden required />
-          <button type="button" class="dropzone" id="dropzone">
-            <div class="dropzone-copy">
-              <span class="dropzone-label">Drop your DemiDec PDF here</span>
-              <span class="dropzone-hint">or click to browse files</span>
-            </div>
-            <div class="file-pill" id="file-pill">No file selected</div>
-          </button>
-        </div>
+          <div class="upload-wrap">
+            <input id="pdf" name="file" type="file" accept="application/pdf" hidden required />
+            <button type="button" class="dropzone" id="dropzone">
+              <div class="dropzone-copy">
+                <span class="dropzone-label">Drop your DemiDec quiz PDF here</span>
+                <span class="dropzone-hint">or click to browse files</span>
+              </div>
+              <div class="file-pill" id="file-pill">No file selected</div>
+            </button>
+          </div>
+
+          <div class="upload-wrap">
+            <input id="answer-pdf" name="ans" type="file" accept="application/pdf" hidden required />
+            <button type="button" class="dropzone" id="answer-dropzone">
+              <div class="dropzone-copy">
+                <span class="dropzone-label">Drop your answer key PDF here</span>
+                <span class="dropzone-hint">required for quiz creation</span>
+              </div>
+              <div class="file-pill" id="answer-file-pill">No answer key selected</div>
+            </button>
+          </div>
 
         <div class="actions">
           <button class="primary" type="submit" id="submit-btn">Generate quizzes</button>
@@ -72,7 +83,7 @@
         <div class="status-panel" aria-live="polite">
           <div class="status-copy">
             <span class="status-label" id="status-label">Ready</span>
-            <p id="status-message">Pick a PDF and enter your Canvas settings to begin.</p>
+            <p id="status-message">Pick both PDFs and enter your Canvas settings to begin.</p>
           </div>
           <div class="progress" id="progress" hidden>
             <div class="progress-bar"></div>
@@ -84,7 +95,7 @@
     <aside class="card side-card">
       <h2>How it works</h2>
       <ol class="steps">
-        <li>Choose the DemiDec PDF you want to convert.</li>
+        <li>Choose the DemiDec quiz PDF and the answer key PDF.</li>
         <li>Enter your Canvas API token, domain, and course ID.</li>
         <li>Click generate to upload quizzes into Canvas.</li>
       </ol>
@@ -95,6 +106,6 @@
     </aside>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
