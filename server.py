@@ -17,7 +17,7 @@ import os
 logging.basicConfig(level=logging.INFO)
 
 BASE_DIR = Path(__file__).resolve().parent
-ANSWER_KEY_LINE = re.compile(r"^(\d+)\.\s*([A-Za-z])")
+ANSWER_KEY_LINE = re.compile(r"^(\d+)\.\s*([A-D])")
 
 app = FastAPI()
 
