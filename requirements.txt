@@ -3,3 +3,4 @@ canvasapi
 fastapi
 pdfplumber
 uvicorn[standard]
+python-multipart
