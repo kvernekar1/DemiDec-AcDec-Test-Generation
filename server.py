@@ -117,8 +117,8 @@ async def conversion(token: str, domain: str, course_id: str, file_bytes: bytes,
         logging.exception("Failed to connect to Canvas")
         return
 
-    for quiz in course.get_quizzes():
-        quiz.delete()
+    #for quiz in course.get_quizzes():
+    #    quiz.delete()
         
     quizzes_created = 0
     for quiz in canvas_quizzes:
@@ -135,8 +135,6 @@ async def conversion(token: str, domain: str, course_id: str, file_bytes: bytes,
         except Exception:
             logging.exception("Failed to create quiz on Canvas")
             continue
-
-    return JSONResponse(status_code=200, content={"success": True, "quizzes_parsed": len(canvas_quizzes), "quizzes_created": quizzes_created})
 
 async def parse(file_bytes: bytes):
     with tempfile.NamedTemporaryFile(delete=False, suffix="") as tmp:
