@@ -1,6 +1,6 @@
 from pathlib import Path
 from typing import Annotated
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile, BackgroundTasks
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from CanvasClass import CanvasQuiz
@@ -64,98 +64,79 @@ async def convert(
     course_id: Annotated[str, Form()],
     file: Annotated[UploadFile, File(...)],
     ans: Annotated[UploadFile, File(...)],
+    background_tasks: BackgroundTasks
 ):
     file_bytes = await file.read()
+    ans_bytes = await ans.read()
+    name = file.filename.split()[0]
+    background_tasks.add_task(conversion, token, domain, course_id, file_bytes, ans_bytes, name)
+    return JSONResponse(status_code=200, content={"success": True, "message": "Conversion started"})
+
+async def conversion(token: str, domain: str, course_id: str, file_bytes: bytes, ans_bytes: bytes, name: str):
+    text = await parse(file_bytes)
+    answerkey = await parse(ans_bytes)
+    questions = sort.split_questions("\n".join(text))
+    quiz_id = 0
+    canvas_quizzes = []
+    quiz = None
+    if(name == "Social"):
+        name = "Social Science Focus Quiz #" 
+    else:
+        name = name + " Focus Quiz #"
+    quiz_basename = name
+
+    for block in questions:
+        try:
+            n, q, a = sort.sort_into_questions_and_answers(block)
+            if n == "0" or not q or not a:
+                continue
+
+            if n == "1":
+                quiz_id += 1
+                quiz = CanvasQuiz(quiz_id, f"{quiz_basename + str(quiz_id)}")
+                canvas_quizzes.append(quiz)
+            elif quiz is None:
+                logging.warning("Skipping question %s before the first quiz block", n)
+                continue
+
+            try:
+                correct_index = pop_next_answer(answerkey, n)
+            except ValueError as exc:
+                logging.exception(exc)
+                return
+
+            quiz.add_question(q, a, correct_index)
+        except Exception:
+            logging.exception("Failed to process question block")
+            continue
+
     try:
-        text = await parse(file_bytes)
-        questions = sort.split_questions("\n".join(text))
+        canvas = Canvas(domain, token)
+        course = canvas.get_course(course_id)
+    except Exception:
+        logging.exception("Failed to connect to Canvas")
+        return
 
-        ans_bytes = await ans.read()
+    for quiz in course.get_quizzes():
+        quiz.delete()
+        
+    quizzes_created = 0
+    for quiz in canvas_quizzes:
         try:
-            answerkey = await parse(ans_bytes)
-        except Exception:
-            logging.exception("Failed to parse answer key PDF")
-            return JSONResponse(
-                status_code=500,
-                content={"success": False, "error": "Failed to parse answer key PDF."},
-            )
-
-        if not answerkey:
-            return JSONResponse(
-                status_code=500,
-                content={
-                    "success": False,
-                    "error": "Answer key PDF appears empty or unreadable.",
-                },
-            )
-
-        quiz_id = 0
-        canvas_quizzes = []
-        quiz = None
-        name = file.filename.split()
-        if(name[0] == "Social"):
-            name = "Social Science Focus Quiz #" 
-        else:
-            name = name[0] + "Focus Quiz #"
-        quiz_basename = name
-
-        for block in questions:
-            try:
-                n, q, a = sort.sort_into_questions_and_answers(block)
-                if n == "0" or not q or not a:
-                    continue
-
-                if n == "1":
-                    quiz_id += 1
-                    quiz = CanvasQuiz(quiz_id, f"{quiz_basename + str(quiz_id)}")
-                    canvas_quizzes.append(quiz)
-                elif quiz is None:
-                    logging.warning("Skipping question %s before the first quiz block", n)
-                    continue
-
+            new_quiz = course.create_quiz(quiz.get_formatted())
+            quizzes_created += 1
+            for q in quiz.questions:
                 try:
-                    correct_index = pop_next_answer(answerkey, n)
-                except ValueError as exc:
-                    return JSONResponse(
-                        status_code=500,
-                        content={"success": False, "error": str(exc)},
-                    )
-
-                quiz.add_question(q, a, correct_index)
-            except Exception:
-                logging.exception("Failed to process question block")
-                continue
-
-        try:
-            canvas = Canvas(domain, token)
-            course = canvas.get_course(course_id)
+                    new_quiz.create_question(**q)
+                except Exception:
+                    logging.exception("Failed to create question on Canvas")
+                    continue
+            new_quiz.edit(quiz={"allowed_attempts": -1})
         except Exception:
-            logging.exception("Failed to connect to Canvas")
-            return JSONResponse(status_code=500, content={"success": False, "error": "Canvas connection failed"})
+            logging.exception("Failed to create quiz on Canvas")
+            continue
 
-        for quiz in course.get_quizzes():
-            quiz.delete()
-            
-        quizzes_created = 0
-        for quiz in canvas_quizzes:
-            try:
-                new_quiz = course.create_quiz(quiz.get_formatted())
-                quizzes_created += 1
-                for q in quiz.questions:
-                    try:
-                        new_quiz.create_question(**q)
-                    except Exception:
-                        logging.exception("Failed to create question on Canvas")
-                        continue
-                new_quiz.edit(quiz={"allowed_attempts": -1})
-            except Exception:
-                logging.exception("Failed to create quiz on Canvas")
-                continue
-
-        return JSONResponse(status_code=200, content={"success": True, "quizzes_parsed": len(canvas_quizzes), "quizzes_created": quizzes_created})
-    
-    finally:
-        pass
+    return JSONResponse(status_code=200, content={"success": True, "quizzes_parsed": len(canvas_quizzes), "quizzes_created": quizzes_created})
 
 async def parse(file_bytes: bytes):
     with tempfile.NamedTemporaryFile(delete=False, suffix="") as tmp:
@@ -174,8 +155,8 @@ async def parse(file_bytes: bytes):
             os.remove(tmp_path)
         except Exception:
             pass
+
 def find_horizontal_rule(page):
-    """Find the lowest full-width thin horizontal rule on a pdfplumber page."""
     rects = page.rects or []
     if not rects:
         return None

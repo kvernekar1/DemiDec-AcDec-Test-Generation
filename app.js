@@ -197,10 +197,7 @@ form.addEventListener('submit', async (event) => {
       throw new Error((payload && payload.error) || (payload && payload.detail) || responseText || 'The import request failed.');
     }
 
-    const successMessage =
-      payload && typeof payload.quizzes_created === 'number' && typeof payload.quizzes_parsed === 'number'
-        ? `Parsed ${payload.quizzes_parsed} quiz set(s) and created ${payload.quizzes_created} quiz(es) in Canvas.`
-        : 'The request was sent to the Python backend successfully.';
+    const successMessage = "The request was sent to the backend successfully."
 
     setStatus('is-success', 'Done', successMessage);
   } catch (error) {
